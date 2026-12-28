@@ -1,0 +1,1080 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>EatsProfit — Uber Eats Analyzer</title>
+
+  <!-- iOS PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="EatsProfit" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%2309090b'/%3E%3Ccircle cx='90' cy='90' r='58' fill='%2310b981' fill-opacity='0.18' stroke='%2310b981' stroke-width='8'/%3E%3Ctext x='90' y='112' font-family='-apple-system, BlinkMacSystemFont, sans-serif' font-size='76' font-weight='800' fill='%2310b981' text-anchor='middle'%3E$%3C/text%3E%3C/svg%3E" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /* OLED black base & iOS safe area handling */
+    html, body {
+      background-color: #000000;
+      color: #f4f4f5;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+
+    .safe-top {
+      padding-top: max(1rem, env(safe-area-inset-top));
+    }
+
+    .safe-bottom {
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    }
+
+    /* Hide number input spinners */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    /* Smooth transitions */
+    .verdict-transition {
+      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col selection:bg-emerald-500/30">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-200 safe-top">
+    <div id="toastInner" class="px-4 py-2.5 rounded-2xl bg-zinc-900/95 border border-zinc-700 text-sm font-semibold text-white shadow-2xl backdrop-blur-md flex items-center gap-2">
+      <span id="toastText">Saved</span>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal (replaces browser confirm()) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-5">
+    <div class="w-full max-w-sm rounded-3xl bg-zinc-950 border border-zinc-800 p-6 shadow-2xl">
+      <h3 id="modalTitle" class="text-lg font-bold text-white mb-2">Confirm Action</h3>
+      <p id="modalMessage" class="text-sm text-zinc-400 mb-6">Are you sure you want to proceed?</p>
+      <div class="grid grid-cols-2 gap-3">
+        <button id="modalCancel" class="py-3 px-4 rounded-2xl bg-zinc-900 border border-zinc-800 text-zinc-300 font-semibold text-sm active:scale-95 transition">
+          Cancel
+        </button>
+        <button id="modalConfirm" class="py-3 px-4 rounded-2xl bg-rose-600 text-white font-semibold text-sm active:scale-95 transition">
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Scrollable Content -->
+  <main class="flex-1 w-full max-w-md mx-auto px-4 safe-top pb-28">
+
+    <!-- Header -->
+    <header class="flex items-center justify-between mb-4 pt-1">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-black text-base">
+          $
+        </div>
+        <div>
+          <h1 class="text-base font-extrabold tracking-tight text-white leading-none">EatsProfit</h1>
+          <p id="headerSubtitle" class="text-[11px] text-zinc-500 font-medium mt-0.5">Accord • $0.35/mi cost</p>
+        </div>
+      </div>
+      <div class="text-right">
+        <span id="headerTargets" class="inline-flex items-center px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-semibold text-zinc-300">
+          $20/hr • $1.50/mi
+        </span>
+      </div>
+    </header>
+
+    <!-- ==================== TAB 1: CHECK ==================== -->
+    <section id="tab-check" class="space-y-3.5">
+
+      <!-- Live Verdict Banner -->
+      <div id="verdictBanner" class="verdict-transition rounded-3xl p-4 border bg-zinc-950 border-zinc-800 text-center shadow-lg">
+        <div id="verdictLabel" class="text-3xl font-black tracking-tight text-zinc-500">
+          ENTER OFFER
+        </div>
+        <p id="verdictReason" class="text-xs font-medium text-zinc-400 mt-1 truncate">
+          Enter payout, miles &amp; time for instant verdict
+        </p>
+      </div>
+
+      <!-- Fast Numeric Inputs -->
+      <div class="grid grid-cols-3 gap-2.5">
+        <!-- Payout -->
+        <div class="rounded-2xl bg-zinc-950 border border-zinc-800 p-3 focus-within:border-emerald-500/70 transition">
+          <label for="inputPayout" class="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1">
+            Payout ($)
+          </label>
+          <input
+            id="inputPayout"
+            type="number"
+            inputmode="decimal"
+            step="0.01"
+            min="0"
+            placeholder="0.00"
+            class="w-full bg-transparent text-2xl font-extrabold text-white placeholder-zinc-700 focus:outline-none"
+          />
+        </div>
+
+        <!-- Total Miles -->
+        <div class="rounded-2xl bg-zinc-950 border border-zinc-800 p-3 focus-within:border-emerald-500/70 transition">
+          <label for="inputMiles" class="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1">
+            Miles
+          </label>
+          <input
+            id="inputMiles"
+            type="number"
+            inputmode="decimal"
+            step="0.1"
+            min="0"
+            placeholder="0.0"
+            class="w-full bg-transparent text-2xl font-extrabold text-white placeholder-zinc-700 focus:outline-none"
+          />
+        </div>
+
+        <!-- Est. Time -->
+        <div class="rounded-2xl bg-zinc-950 border border-zinc-800 p-3 focus-within:border-emerald-500/70 transition">
+          <label for="inputMinutes" class="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1">
+            Est. Min
+          </label>
+          <input
+            id="inputMinutes"
+            type="number"
+            inputmode="decimal"
+            step="1"
+            min="0"
+            placeholder="0"
+            class="w-full bg-transparent text-2xl font-extrabold text-white placeholder-zinc-700 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <!-- Quick Toggles -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button
+          id="toggleOutOfZone"
+          type="button"
+          class="flex items-center justify-between px-3.5 py-3 rounded-2xl bg-zinc-950 border border-zinc-800 text-left active:scale-[0.98] transition"
+        >
+          <div>
+            <div class="text-xs font-bold text-zinc-200">Out of Zone</div>
+            <div id="outOfZoneSub" class="text-[10px] text-zinc-500">+50% return</div>
+          </div>
+          <span id="dotOutOfZone" class="w-4 h-4 rounded-full border-2 border-zinc-700 bg-transparent transition"></span>
+        </button>
+
+        <button
+          id="toggleLongPickup"
+          type="button"
+          class="flex items-center justify-between px-3.5 py-3 rounded-2xl bg-zinc-950 border border-zinc-800 text-left active:scale-[0.98] transition"
+        >
+          <div>
+            <div id="longPickupTitle" class="text-xs font-bold text-zinc-200">Long Pickup (&gt;8m)</div>
+            <div class="text-[10px] text-zinc-500">Kills hourly rate</div>
+          </div>
+          <span id="dotLongPickup" class="w-4 h-4 rounded-full border-2 border-zinc-700 bg-transparent transition"></span>
+        </button>
+      </div>
+
+      <!-- Live Metrics Grid (2x2) -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <!-- Net Profit -->
+        <div class="rounded-2xl bg-zinc-950 border border-zinc-800/90 p-3.5">
+          <div class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">Net Profit</div>
+          <div id="metricNetProfit" class="text-2xl font-black text-white mt-0.5">$0.00</div>
+          <div id="metricNetProfitSub" class="text-[11px] text-zinc-500 mt-0.5">After car cost</div>
+        </div>
+
+        <!-- Net $/Hour -->
+        <div class="rounded-2xl bg-zinc-950 border border-zinc-800/90 p-3.5">
+          <div class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">Net $/Hour</div>
+          <div id="metricNetHourly" class="text-2xl font-black text-white mt-0.5">$0.00</div>
+          <div id="metricEffectiveMin" class="text-[11px] text-zinc-500 mt-0.5">Incl. 3m wait</div>
+        </div>
+
+        <!-- Gross $/Mile -->
+        <div class="rounded-2xl bg-zinc-950 border border-zinc-800/90 p-3.5">
+          <div class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">Gross $/Mile</div>
+          <div id="metricGrossMile" class="text-2xl font-black text-white mt-0.5">$0.00</div>
+          <div id="metricNetMile" class="text-[11px] text-zinc-500 mt-0.5">Net: $0.00/mi</div>
+        </div>
+
+        <!-- Vehicle Cost -->
+        <div class="rounded-2xl bg-zinc-950 border border-zinc-800/90 p-3.5">
+          <div class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">Vehicle Cost</div>
+          <div id="metricCarCost" class="text-2xl font-black text-zinc-200 mt-0.5">$0.00</div>
+          <div id="metricCarCostSub" class="text-[11px] text-zinc-500 mt-0.5">Gas $0.00 • Wear $0.00</div>
+        </div>
+      </div>
+
+      <!-- Dynamic "Worth the Distance" Insight -->
+      <div class="rounded-2xl bg-zinc-950 border border-zinc-800 p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Worth the Distance</span>
+          <span id="distanceStatusBadge" class="text-[11px] font-bold text-zinc-500">—</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-zinc-900 overflow-hidden">
+          <div id="distanceBar" class="h-full rounded-full bg-zinc-700 transition-all duration-200" style="width: 0%"></div>
+        </div>
+        <div class="flex items-center justify-between text-xs">
+          <span class="text-zinc-400">Min Pay Needed: <strong id="insightMinPay" class="text-white">$0.00</strong></span>
+          <span class="text-zinc-400">Max Miles: <strong id="insightMaxMiles" class="text-white">0.0 mi</strong></span>
+        </div>
+      </div>
+
+      <!-- Quick Action Row -->
+      <div class="grid grid-cols-3 gap-2.5 pt-1">
+        <button
+          id="btnLogAccept"
+          type="button"
+          class="py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-950/50 active:scale-95 transition"
+        >
+          Log Accept
+        </button>
+        <button
+          id="btnLogDecline"
+          type="button"
+          class="py-3.5 rounded-2xl bg-rose-600/90 hover:bg-rose-500 text-white font-bold text-sm shadow-lg shadow-rose-950/50 active:scale-95 transition"
+        >
+          Log Decline
+        </button>
+        <button
+          id="btnClearInputs"
+          type="button"
+          class="py-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold text-sm active:scale-95 transition"
+        >
+          Clear
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: LOG ==================== -->
+    <section id="tab-log" class="hidden space-y-4">
+      <!-- Session Summary Grid -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="rounded-2xl bg-zinc-950 border border-zinc-800 p-3.5">
+          <div class="text-[11px] font-semibold text-zinc-400 uppercase">Offers Checked</div>
+          <div id="logTotalOffers" class="text-2xl font-black text-white mt-0.5">0</div>
+          <div id="logAcceptRate" class="text-[11px] text-emerald-400 font-medium mt-0.5">0% Accept Rate</div>
+        </div>
+        <div class="rounded-2xl bg-zinc-950 border border-zinc-800 p-3.5">
+          <div class="text-[11px] font-semibold text-zinc-400 uppercase">Accepted Net</div>
+          <div id="logAcceptedProfit" class="text-2xl font-black text-emerald-400 mt-0.5">$0.00</div>
+          <div id="logIrsDeduction" class="text-[11px] text-zinc-400 mt-0.5">IRS Ded: $0.00</div>
+        </div>
+        <div class="col-span-2 rounded-2xl bg-zinc-950 border border-zinc-800 p-3.5 flex items-center justify-between">
+          <div>
+            <div class="text-[11px] font-semibold text-zinc-400 uppercase">Avg Net $/Hr (Accepted)</div>
+            <div id="logAvgAcceptedHr" class="text-xl font-black text-emerald-400 mt-0.5">$0.00/hr</div>
+          </div>
+          <div class="h-8 w-px bg-zinc-800"></div>
+          <div class="text-right">
+            <div class="text-[11px] font-semibold text-zinc-400 uppercase">Avg Net $/Hr (Declined)</div>
+            <div id="logAvgDeclinedHr" class="text-xl font-black text-rose-400 mt-0.5">$0.00/hr</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Log Actions -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button
+          id="btnExportCsv"
+          type="button"
+          class="py-3 rounded-2xl bg-zinc-900 border border-zinc-800 text-zinc-200 font-semibold text-xs active:scale-95 transition"
+        >
+          Export CSV
+        </button>
+        <button
+          id="btnClearLog"
+          type="button"
+          class="py-3 rounded-2xl bg-zinc-900 border border-rose-900/50 text-rose-400 font-semibold text-xs active:scale-95 transition"
+        >
+          Clear Log
+        </button>
+      </div>
+
+      <!-- Logged Offers List -->
+      <div id="logList" class="space-y-2.5">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SETTINGS ==================== -->
+    <section id="tab-settings" class="hidden space-y-4">
+
+      <!-- Earnings Targets -->
+      <div class="rounded-3xl bg-zinc-950 border border-zinc-800 p-4 space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Earnings Targets</h2>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="setTargetHourly" class="block text-xs text-zinc-400 mb-1">Min Net $/Hour</label>
+            <input id="setTargetHourly" type="number" inputmode="decimal" step="0.5" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 text-base font-bold text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="setTargetPerMile" class="block text-xs text-zinc-400 mb-1">Min Gross $/Mile</label>
+            <input id="setTargetPerMile" type="number" inputmode="decimal" step="0.05" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 text-base font-bold text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Vehicle Profile -->
+      <div class="rounded-3xl bg-zinc-950 border border-zinc-800 p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Vehicle Profile (2015 Accord)</h2>
+        </div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label for="setMpg" class="block text-xs text-zinc-400 mb-1">Avg MPG</label>
+            <input id="setMpg" type="number" inputmode="decimal" step="0.5" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 text-base font-bold text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="setGasPrice" class="block text-xs text-zinc-400 mb-1">Gas ($/gal)</label>
+            <input id="setGasPrice" type="number" inputmode="decimal" step="0.05" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 text-base font-bold text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="setWearPerMile" class="block text-xs text-zinc-400 mb-1">Wear ($/mi)</label>
+            <input id="setWearPerMile" type="number" inputmode="decimal" step="0.01" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 text-base font-bold text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Live Operating Cost Summary Box -->
+        <div class="rounded-2xl bg-zinc-900/80 border border-zinc-800 p-3 flex items-center justify-between text-xs">
+          <div>
+            <span class="text-zinc-400">Gas:</span> <strong id="sumGasMi" class="text-zinc-200">$0.205/mi</strong>
+            <span class="mx-1.5 text-zinc-700">|</span>
+            <span class="text-zinc-400">Wear:</span> <strong id="sumWearMi" class="text-zinc-200">$0.150/mi</strong>
+          </div>
+          <div class="text-emerald-400 font-extrabold" id="sumTotalMi">$0.355/mi</div>
+        </div>
+      </div>
+
+      <!-- Delivery Adjustments -->
+      <div class="rounded-3xl bg-zinc-950 border border-zinc-800 p-4 space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Delivery Adjustments</h2>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label for="setWaitBuffer" class="block text-xs text-zinc-400 mb-1">Wait (min)</label>
+            <input id="setWaitBuffer" type="number" inputmode="decimal" step="1" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 text-base font-bold text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="setReturnPct" class="block text-xs text-zinc-400 mb-1">Return (%)</label>
+            <input id="setReturnPct" type="number" inputmode="decimal" step="5" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 text-base font-bold text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+          <div>
+            <label for="setLongPickupMin" class="block text-xs text-zinc-400 mb-1">Pickup (m)</label>
+            <input id="setLongPickupMin" type="number" inputmode="decimal" step="1" class="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 text-base font-bold text-white focus:border-emerald-500 focus:outline-none" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Reset Button -->
+      <button
+        id="btnResetSettings"
+        type="button"
+        class="w-full py-3.5 rounded-2xl bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold text-sm active:scale-[0.99] transition"
+      >
+        Reset to Defaults
+      </button>
+    </section>
+
+  </main>
+
+  <!-- Fixed Bottom Navigation Bar -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-zinc-950/90 backdrop-blur-xl border-t border-zinc-800/80 safe-bottom">
+    <div class="max-w-md mx-auto grid grid-cols-3 px-2 pt-2">
+      <button data-tab="check" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-emerald-400 transition">
+        <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+        </svg>
+        <span class="text-[11px] font-bold">Check</span>
+      </button>
+
+      <button data-tab="log" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-zinc-500 transition">
+        <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+        </svg>
+        <span class="text-[11px] font-bold">Log</span>
+      </button>
+
+      <button data-tab="settings" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-zinc-500 transition">
+        <svg class="w-6 h-6 mb-0.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="text-[11px] font-bold">Settings</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    // =========================================================================
+    // EatsProfit — Core State, Defaults & LocalStorage Persistence
+    // =========================================================================
+    const DEFAULT_SETTINGS = {
+      targetHourly: 20.00,
+      targetPerMile: 1.50,
+      mpg: 22,
+      gasPrice: 4.50,
+      wearPerMile: 0.15,
+      waitBuffer: 3,
+      returnPct: 50,
+      longPickupMin: 8
+    };
+
+    const IRS_MILEAGE_RATE_2026 = 0.76;
+
+    const STORAGE_KEYS = {
+      settings: 'eatsprofit_settings_v1',
+      logs: 'eatsprofit_logs_v1'
+    };
+
+    let settings = loadSettings();
+    let logs = loadLogs();
+    let outOfZone = false;
+    let longPickup = false;
+    let lastCalculation = null;
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.settings);
+        if (!raw) return { ...DEFAULT_SETTINGS };
+        return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      } catch (e) {
+        return { ...DEFAULT_SETTINGS };
+      }
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+      } catch (e) {
+        showToast('Could not save settings');
+      }
+    }
+
+    function loadLogs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.logs);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveLogs() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.logs, JSON.stringify(logs));
+      } catch (e) {
+        showToast('Could not save log');
+      }
+    }
+
+    // =========================================================================
+    // DOM References
+    // =========================================================================
+    const els = {
+      headerSubtitle: document.getElementById('headerSubtitle'),
+      headerTargets: document.getElementById('headerTargets'),
+
+      // Check tab
+      verdictBanner: document.getElementById('verdictBanner'),
+      verdictLabel: document.getElementById('verdictLabel'),
+      verdictReason: document.getElementById('verdictReason'),
+      inputPayout: document.getElementById('inputPayout'),
+      inputMiles: document.getElementById('inputMiles'),
+      inputMinutes: document.getElementById('inputMinutes'),
+      toggleOutOfZone: document.getElementById('toggleOutOfZone'),
+      dotOutOfZone: document.getElementById('dotOutOfZone'),
+      outOfZoneSub: document.getElementById('outOfZoneSub'),
+      toggleLongPickup: document.getElementById('toggleLongPickup'),
+      dotLongPickup: document.getElementById('dotLongPickup'),
+      longPickupTitle: document.getElementById('longPickupTitle'),
+      metricNetProfit: document.getElementById('metricNetProfit'),
+      metricNetProfitSub: document.getElementById('metricNetProfitSub'),
+      metricNetHourly: document.getElementById('metricNetHourly'),
+      metricEffectiveMin: document.getElementById('metricEffectiveMin'),
+      metricGrossMile: document.getElementById('metricGrossMile'),
+      metricNetMile: document.getElementById('metricNetMile'),
+      metricCarCost: document.getElementById('metricCarCost'),
+      metricCarCostSub: document.getElementById('metricCarCostSub'),
+      distanceStatusBadge: document.getElementById('distanceStatusBadge'),
+      distanceBar: document.getElementById('distanceBar'),
+      insightMinPay: document.getElementById('insightMinPay'),
+      insightMaxMiles: document.getElementById('insightMaxMiles'),
+      btnLogAccept: document.getElementById('btnLogAccept'),
+      btnLogDecline: document.getElementById('btnLogDecline'),
+      btnClearInputs: document.getElementById('btnClearInputs'),
+
+      // Log tab
+      logTotalOffers: document.getElementById('logTotalOffers'),
+      logAcceptRate: document.getElementById('logAcceptRate'),
+      logAcceptedProfit: document.getElementById('logAcceptedProfit'),
+      logIrsDeduction: document.getElementById('logIrsDeduction'),
+      logAvgAcceptedHr: document.getElementById('logAvgAcceptedHr'),
+      logAvgDeclinedHr: document.getElementById('logAvgDeclinedHr'),
+      logList: document.getElementById('logList'),
+      btnExportCsv: document.getElementById('btnExportCsv'),
+      btnClearLog: document.getElementById('btnClearLog'),
+
+      // Settings tab
+      setTargetHourly: document.getElementById('setTargetHourly'),
+      setTargetPerMile: document.getElementById('setTargetPerMile'),
+      setMpg: document.getElementById('setMpg'),
+      setGasPrice: document.getElementById('setGasPrice'),
+      setWearPerMile: document.getElementById('setWearPerMile'),
+      setWaitBuffer: document.getElementById('setWaitBuffer'),
+      setReturnPct: document.getElementById('setReturnPct'),
+      setLongPickupMin: document.getElementById('setLongPickupMin'),
+      sumGasMi: document.getElementById('sumGasMi'),
+      sumWearMi: document.getElementById('sumWearMi'),
+      sumTotalMi: document.getElementById('sumTotalMi'),
+      btnResetSettings: document.getElementById('btnResetSettings'),
+
+      // Toast & Modal
+      toast: document.getElementById('toast'),
+      toastText: document.getElementById('toastText'),
+      confirmModal: document.getElementById('confirmModal'),
+      modalTitle: document.getElementById('modalTitle'),
+      modalMessage: document.getElementById('modalMessage'),
+      modalCancel: document.getElementById('modalCancel'),
+      modalConfirm: document.getElementById('modalConfirm')
+    };
+
+    // =========================================================================
+    // Helper Functions (Toast & Modal)
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      els.toastText.textContent = msg;
+      els.toast.classList.remove('opacity-0', '-translate-y-2');
+      els.toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        els.toast.classList.add('opacity-0', '-translate-y-2');
+        els.toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2200);
+    }
+
+    let modalCallback = null;
+    function openConfirmModal(title, message, onConfirm) {
+      els.modalTitle.textContent = title;
+      els.modalMessage.textContent = message;
+      modalCallback = onConfirm;
+      els.confirmModal.classList.remove('hidden');
+      els.confirmModal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      els.confirmModal.classList.add('hidden');
+      els.confirmModal.classList.remove('flex');
+      modalCallback = null;
+    }
+
+    els.modalCancel.addEventListener('click', closeConfirmModal);
+    els.modalConfirm.addEventListener('click', () => {
+      if (modalCallback) modalCallback();
+      closeConfirmModal();
+    });
+
+    function fmtMoney(val) {
+      const sign = val < 0 ? '-' : '';
+      return `${sign}$${Math.abs(val).toFixed(2)}`;
+    }
+
+    // =========================================================================
+    // Core Math & Evaluation Engine
+    // =========================================================================
+    function getOperatingCosts() {
+      const mpg = Math.max(1, Number(settings.mpg) || 22);
+      const gasPrice = Math.max(0, Number(settings.gasPrice) || 0);
+      const wearPerMile = Math.max(0, Number(settings.wearPerMile) || 0);
+      const gasCostPerMile = gasPrice / mpg;
+      const totalCostPerMile = gasCostPerMile + wearPerMile;
+      return { gasCostPerMile, wearPerMile, totalCostPerMile };
+    }
+
+    function evaluateOffer() {
+      const payout = parseFloat(els.inputPayout.value);
+      const miles = parseFloat(els.inputMiles.value);
+      const estMinutes = parseFloat(els.inputMinutes.value);
+
+      const { gasCostPerMile, wearPerMile, totalCostPerMile } = getOperatingCosts();
+      const returnMultiplier = outOfZone ? (1 + settings.returnPct / 100) : 1;
+
+      // Empty state check
+      if (isNaN(payout) || isNaN(miles) || isNaN(estMinutes) || payout <= 0 || miles <= 0 || estMinutes <= 0) {
+        lastCalculation = null;
+        renderEmptyState();
+        return;
+      }
+
+      const effectiveMiles = miles * returnMultiplier;
+      const effectiveMinutes = estMinutes + settings.waitBuffer + (outOfZone ? (estMinutes * (settings.returnPct / 100) * 0.6) : 0);
+
+      const gasCost = effectiveMiles * gasCostPerMile;
+      const wearCost = effectiveMiles * wearPerMile;
+      const vehicleCost = effectiveMiles * totalCostPerMile;
+
+      const netProfit = payout - vehicleCost;
+      const netHourly = effectiveMinutes > 0 ? (netProfit / effectiveMinutes) * 60 : 0;
+      const grossPerMile = miles > 0 ? payout / miles : 0;
+      const netPerMile = miles > 0 ? netProfit / miles : 0;
+
+      // Required minimum payout for this distance & time
+      const reqByMiles = miles * settings.targetPerMile;
+      const reqByTime = vehicleCost + (effectiveMinutes / 60) * settings.targetHourly;
+      const reqMinPayout = Math.max(reqByMiles, reqByTime);
+
+      // Max profitable distance for the entered payout
+      const maxMilesByRate = settings.targetPerMile > 0 ? payout / settings.targetPerMile : 0;
+      const timeTargetDollars = (effectiveMinutes / 60) * settings.targetHourly;
+      const maxMilesByProfit = totalCostPerMile > 0
+        ? Math.max(0, (payout - timeTargetDollars) / (returnMultiplier * totalCostPerMile))
+        : maxMilesByRate;
+      const maxProfitableMiles = Math.max(0, Math.min(maxMilesByRate, maxMilesByProfit));
+
+      // Decision Logic
+      let verdict = 'DECLINE';
+      let reason = '';
+
+      const hitsHourly = netHourly >= settings.targetHourly;
+      const hitsPerMile = grossPerMile >= settings.targetPerMile;
+
+      if (netProfit > 0 && hitsHourly && hitsPerMile) {
+        if (longPickup) {
+          verdict = 'BORDERLINE';
+          reason = `Hits targets, but >${settings.longPickupMin}m pickup hurts hourly`;
+        } else {
+          verdict = 'ACCEPT';
+          reason = `Hits ${fmtMoney(netHourly)}/hr net & ${fmtMoney(grossPerMile)}/mi`;
+        }
+      } else if (
+        netProfit > 0 &&
+        (
+          (netHourly >= settings.targetHourly * 0.9 && grossPerMile >= settings.targetPerMile * 0.9) ||
+          (netHourly >= settings.targetHourly * 1.15 && grossPerMile >= settings.targetPerMile * 0.8) ||
+          (grossPerMile >= settings.targetPerMile * 1.15 && netHourly >= settings.targetHourly * 0.8)
+        )
+      ) {
+        verdict = 'BORDERLINE';
+        if (!hitsHourly && !hitsPerMile) {
+          reason = `Slightly shy — needs ${fmtMoney(reqMinPayout)}+ to clear targets`;
+        } else if (!hitsHourly) {
+          reason = `Good $/mi, but hourly is ${fmtMoney(netHourly)}/hr`;
+        } else {
+          reason = `Good hourly, but ${fmtMoney(grossPerMile)}/mi is tight`;
+        }
+      } else {
+        verdict = 'DECLINE';
+        if (netProfit <= 0) {
+          reason = `Loses money after ${fmtMoney(vehicleCost)} car cost`;
+        } else {
+          reason = `Distance/time too high — needs ${fmtMoney(reqMinPayout)}+ to be worth it`;
+        }
+      }
+
+      lastCalculation = {
+        payout,
+        miles,
+        estMinutes,
+        effectiveMiles,
+        effectiveMinutes,
+        gasCost,
+        wearCost,
+        vehicleCost,
+        netProfit,
+        netHourly,
+        grossPerMile,
+        netPerMile,
+        reqMinPayout,
+        maxProfitableMiles,
+        verdict,
+        reason,
+        outOfZone,
+        longPickup
+      };
+
+      renderCalculation(lastCalculation);
+    }
+
+    function renderEmptyState() {
+      els.verdictBanner.className = 'verdict-transition rounded-3xl p-4 border bg-zinc-950 border-zinc-800 text-center shadow-lg';
+      els.verdictLabel.className = 'text-3xl font-black tracking-tight text-zinc-500';
+      els.verdictLabel.textContent = 'ENTER OFFER';
+      els.verdictReason.textContent = 'Enter payout, miles & time for instant verdict';
+
+      els.metricNetProfit.textContent = '$0.00';
+      els.metricNetProfit.className = 'text-2xl font-black text-white mt-0.5';
+      els.metricNetHourly.textContent = '$0.00';
+      els.metricNetHourly.className = 'text-2xl font-black text-white mt-0.5';
+      els.metricEffectiveMin.textContent = `Incl. ${settings.waitBuffer}m wait`;
+      els.metricGrossMile.textContent = '$0.00';
+      els.metricGrossMile.className = 'text-2xl font-black text-white mt-0.5';
+      els.metricNetMile.textContent = 'Net: $0.00/mi';
+      els.metricCarCost.textContent = '$0.00';
+      els.metricCarCostSub.textContent = 'Gas $0.00 • Wear $0.00';
+
+      els.distanceStatusBadge.textContent = '—';
+      els.distanceStatusBadge.className = 'text-[11px] font-bold text-zinc-500';
+      els.distanceBar.style.width = '0%';
+      els.distanceBar.className = 'h-full rounded-full bg-zinc-700 transition-all duration-200';
+      els.insightMinPay.textContent = '$0.00';
+      els.insightMaxMiles.textContent = '0.0 mi';
+    }
+
+    function renderCalculation(c) {
+      // Verdict Banner styling
+      if (c.verdict === 'ACCEPT') {
+        els.verdictBanner.className = 'verdict-transition rounded-3xl p-4 border bg-emerald-950/60 border-emerald-500/60 text-center shadow-lg shadow-emerald-950/40';
+        els.verdictLabel.className = 'text-3xl font-black tracking-tight text-emerald-400';
+      } else if (c.verdict === 'BORDERLINE') {
+        els.verdictBanner.className = 'verdict-transition rounded-3xl p-4 border bg-amber-950/50 border-amber-500/60 text-center shadow-lg shadow-amber-950/30';
+        els.verdictLabel.className = 'text-3xl font-black tracking-tight text-amber-400';
+      } else {
+        els.verdictBanner.className = 'verdict-transition rounded-3xl p-4 border bg-rose-950/50 border-rose-500/60 text-center shadow-lg shadow-rose-950/30';
+        els.verdictLabel.className = 'text-3xl font-black tracking-tight text-rose-400';
+      }
+
+      els.verdictLabel.textContent = c.verdict;
+      els.verdictReason.textContent = c.reason;
+
+      // Metrics
+      els.metricNetProfit.textContent = fmtMoney(c.netProfit);
+      els.metricNetProfit.className = `text-2xl font-black mt-0.5 ${c.netProfit > 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      els.metricNetHourly.textContent = fmtMoney(c.netHourly);
+      els.metricNetHourly.className = `text-2xl font-black mt-0.5 ${
+        c.netHourly >= settings.targetHourly ? 'text-emerald-400' : c.netHourly >= settings.targetHourly * 0.9 ? 'text-amber-400' : 'text-rose-400'
+      }`;
+      els.metricEffectiveMin.textContent = `${Math.round(c.effectiveMinutes)}m eff. (${settings.waitBuffer}m wait)`;
+
+      els.metricGrossMile.textContent = fmtMoney(c.grossPerMile);
+      els.metricGrossMile.className = `text-2xl font-black mt-0.5 ${
+        c.grossPerMile >= settings.targetPerMile ? 'text-emerald-400' : c.grossPerMile >= settings.targetPerMile * 0.9 ? 'text-amber-400' : 'text-rose-400'
+      }`;
+      els.metricNetMile.textContent = `Net: ${fmtMoney(c.netPerMile)}/mi`;
+
+      els.metricCarCost.textContent = fmtMoney(c.vehicleCost);
+      els.metricCarCostSub.textContent = `Gas ${fmtMoney(c.gasCost)} • Wear ${fmtMoney(c.wearCost)}`;
+
+      // Worth the Distance Bar
+      const ratio = c.reqMinPayout > 0 ? Math.min(100, (c.payout / c.reqMinPayout) * 100) : 0;
+      els.distanceBar.style.width = `${ratio}%`;
+      if (c.payout >= c.reqMinPayout) {
+        els.distanceBar.className = 'h-full rounded-full bg-emerald-500 transition-all duration-200';
+        els.distanceStatusBadge.textContent = 'WORTH IT';
+        els.distanceStatusBadge.className = 'text-[11px] font-bold text-emerald-400';
+      } else if (ratio >= 85) {
+        els.distanceBar.className = 'h-full rounded-full bg-amber-500 transition-all duration-200';
+        els.distanceStatusBadge.textContent = 'CLOSE';
+        els.distanceStatusBadge.className = 'text-[11px] font-bold text-amber-400';
+      } else {
+        els.distanceBar.className = 'h-full rounded-full bg-rose-500 transition-all duration-200';
+        els.distanceStatusBadge.textContent = 'TOO FAR FOR PAY';
+        els.distanceStatusBadge.className = 'text-[11px] font-bold text-rose-400';
+      }
+
+      els.insightMinPay.textContent = fmtMoney(c.reqMinPayout);
+      els.insightMaxMiles.textContent = `${c.maxProfitableMiles.toFixed(1)} mi`;
+    }
+
+    // =========================================================================
+    // Toggles & Actions
+    // =========================================================================
+    function updateToggleUI() {
+      if (outOfZone) {
+        els.toggleOutOfZone.className = 'flex items-center justify-between px-3.5 py-3 rounded-2xl bg-amber-950/40 border border-amber-500/60 text-left active:scale-[0.98] transition';
+        els.dotOutOfZone.className = 'w-4 h-4 rounded-full border-2 border-amber-400 bg-amber-400 transition';
+      } else {
+        els.toggleOutOfZone.className = 'flex items-center justify-between px-3.5 py-3 rounded-2xl bg-zinc-950 border border-zinc-800 text-left active:scale-[0.98] transition';
+        els.dotOutOfZone.className = 'w-4 h-4 rounded-full border-2 border-zinc-700 bg-transparent transition';
+      }
+
+      if (longPickup) {
+        els.toggleLongPickup.className = 'flex items-center justify-between px-3.5 py-3 rounded-2xl bg-rose-950/40 border border-rose-500/60 text-left active:scale-[0.98] transition';
+        els.dotLongPickup.className = 'w-4 h-4 rounded-full border-2 border-rose-400 bg-rose-400 transition';
+      } else {
+        els.toggleLongPickup.className = 'flex items-center justify-between px-3.5 py-3 rounded-2xl bg-zinc-950 border border-zinc-800 text-left active:scale-[0.98] transition';
+        els.dotLongPickup.className = 'w-4 h-4 rounded-full border-2 border-zinc-700 bg-transparent transition';
+      }
+    }
+
+    els.toggleOutOfZone.addEventListener('click', () => {
+      outOfZone = !outOfZone;
+      updateToggleUI();
+      evaluateOffer();
+    });
+
+    els.toggleLongPickup.addEventListener('click', () => {
+      longPickup = !longPickup;
+      updateToggleUI();
+      evaluateOffer();
+    });
+
+    [els.inputPayout, els.inputMiles, els.inputMinutes].forEach(inp => {
+      inp.addEventListener('input', evaluateOffer);
+    });
+
+    function clearInputs() {
+      els.inputPayout.value = '';
+      els.inputMiles.value = '';
+      els.inputMinutes.value = '';
+      outOfZone = false;
+      longPickup = false;
+      updateToggleUI();
+      evaluateOffer();
+    }
+
+    els.btnClearInputs.addEventListener('click', clearInputs);
+
+    function logOffer(action) {
+      if (!lastCalculation) {
+        showToast('Enter payout, miles & time first');
+        return;
+      }
+
+      const entry = {
+        id: Date.now(),
+        timestamp: new Date().toISOString(),
+        action, // 'ACCEPT' or 'DECLINE'
+        ...lastCalculation
+      };
+
+      logs.unshift(entry);
+      saveLogs();
+      renderLogs();
+      showToast(action === 'ACCEPT' ? 'Logged as Accepted' : 'Logged as Declined');
+      clearInputs();
+    }
+
+    els.btnLogAccept.addEventListener('click', () => logOffer('ACCEPT'));
+    els.btnLogDecline.addEventListener('click', () => logOffer('DECLINE'));
+
+    // =========================================================================
+    // Log Tab Rendering & CSV Export
+    // =========================================================================
+    function renderLogs() {
+      const total = logs.length;
+      const accepted = logs.filter(l => l.action === 'ACCEPT');
+      const declined = logs.filter(l => l.action === 'DECLINE');
+
+      const acceptRate = total > 0 ? Math.round((accepted.length / total) * 100) : 0;
+      const acceptedProfit = accepted.reduce((sum, l) => sum + l.netProfit, 0);
+      const acceptedMiles = accepted.reduce((sum, l) => sum + l.effectiveMiles, 0);
+      const irsDeduction = acceptedMiles * IRS_MILEAGE_RATE_2026;
+
+      const avgAcceptedHr = accepted.length > 0
+        ? accepted.reduce((sum, l) => sum + l.netHourly, 0) / accepted.length
+        : 0;
+      const avgDeclinedHr = declined.length > 0
+        ? declined.reduce((sum, l) => sum + l.netHourly, 0) / declined.length
+        : 0;
+
+      els.logTotalOffers.textContent = total;
+      els.logAcceptRate.textContent = `${acceptRate}% Accept Rate (${accepted.length}/${total})`;
+      els.logAcceptedProfit.textContent = fmtMoney(acceptedProfit);
+      els.logIrsDeduction.textContent = `2026 IRS Ded: ${fmtMoney(irsDeduction)}`;
+      els.logAvgAcceptedHr.textContent = `${fmtMoney(avgAcceptedHr)}/hr`;
+      els.logAvgDeclinedHr.textContent = `${fmtMoney(avgDeclinedHr)}/hr`;
+
+      if (total === 0) {
+        els.logList.innerHTML = `
+          <div class="rounded-2xl bg-zinc-950 border border-zinc-800/80 p-8 text-center">
+            <p class="text-sm font-semibold text-zinc-400">No offers logged yet</p>
+            <p class="text-xs text-zinc-600 mt-1">Use "Log Accept" or "Log Decline" on the Check tab to track your session.</p>
+          </div>
+        `;
+        return;
+      }
+
+      els.logList.innerHTML = logs.map(item => {
+        const isAcc = item.action === 'ACCEPT';
+        const timeStr = new Date(item.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        return `
+          <div class="rounded-2xl bg-zinc-950 border border-zinc-800/90 p-3.5 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${
+                  isAcc ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                }">${item.action}</span>
+                <span class="text-sm font-extrabold text-white">${fmtMoney(item.payout)}</span>
+                <span class="text-xs text-zinc-400">${item.miles.toFixed(1)} mi • ${Math.round(item.estMinutes)}m</span>
+              </div>
+              <div class="text-[11px] text-zinc-500 mt-1">
+                ${timeStr} ${item.outOfZone ? '• Out of Zone' : ''} ${item.longPickup ? '• Long Pickup' : ''}
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-sm font-black ${item.netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fmtMoney(item.netProfit)} net</div>
+              <div class="text-[11px] font-semibold text-zinc-400">${fmtMoney(item.netHourly)}/hr</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    els.btnExportCsv.addEventListener('click', () => {
+      if (logs.length === 0) {
+        showToast('No logged offers to export');
+        return;
+      }
+      const headers = ['Timestamp', 'Action', 'Verdict', 'Payout', 'Miles', 'EffectiveMiles', 'EstMin', 'EffectiveMin', 'VehicleCost', 'NetProfit', 'NetHourly', 'GrossPerMile', 'OutOfZone', 'LongPickup'];
+      const rows = logs.map(l => [
+        l.timestamp,
+        l.action,
+        l.verdict,
+        l.payout.toFixed(2),
+        l.miles.toFixed(2),
+        l.effectiveMiles.toFixed(2),
+        l.estMinutes,
+        l.effectiveMinutes.toFixed(1),
+        l.vehicleCost.toFixed(2),
+        l.netProfit.toFixed(2),
+        l.netHourly.toFixed(2),
+        l.grossPerMile.toFixed(2),
+        l.outOfZone,
+        l.longPickup
+      ].join(','));
+
+      const csv = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `eatsprofit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('CSV Exported');
+    });
+
+    els.btnClearLog.addEventListener('click', () => {
+      if (logs.length === 0) return;
+      openConfirmModal('Clear Session Log?', 'This will permanently delete all logged offers from this device.', () => {
+        logs = [];
+        saveLogs();
+        renderLogs();
+        showToast('Log Cleared');
+      });
+    });
+
+    // =========================================================================
+    // Settings Tab Sync
+    // =========================================================================
+    function populateSettingsInputs() {
+      els.setTargetHourly.value = settings.targetHourly;
+      els.setTargetPerMile.value = settings.targetPerMile;
+      els.setMpg.value = settings.mpg;
+      els.setGasPrice.value = settings.gasPrice;
+      els.setWearPerMile.value = settings.wearPerMile;
+      els.setWaitBuffer.value = settings.waitBuffer;
+      els.setReturnPct.value = settings.returnPct;
+      els.setLongPickupMin.value = settings.longPickupMin;
+      refreshSettingsDerivedUI();
+    }
+
+    function refreshSettingsDerivedUI() {
+      const { gasCostPerMile, wearPerMile, totalCostPerMile } = getOperatingCosts();
+      els.sumGasMi.textContent = `$${gasCostPerMile.toFixed(3)}/mi`;
+      els.sumWearMi.textContent = `$${wearPerMile.toFixed(3)}/mi`;
+      els.sumTotalMi.textContent = `$${totalCostPerMile.toFixed(3)}/mi`;
+
+      els.headerSubtitle.textContent = `Accord • $${totalCostPerMile.toFixed(2)}/mi cost`;
+      els.headerTargets.textContent = `$${Number(settings.targetHourly).toFixed(0)}/hr • $${Number(settings.targetPerMile).toFixed(2)}/mi`;
+      els.outOfZoneSub.textContent = `+${settings.returnPct}% return`;
+      els.longPickupTitle.textContent = `Long Pickup (>${settings.longPickupMin}m)`;
+    }
+
+    function bindSettingInput(el, key) {
+      el.addEventListener('input', () => {
+        const val = parseFloat(el.value);
+        if (!isNaN(val) && val >= 0) {
+          settings[key] = val;
+          saveSettings();
+          refreshSettingsDerivedUI();
+          evaluateOffer();
+        }
+      });
+    }
+
+    bindSettingInput(els.setTargetHourly, 'targetHourly');
+    bindSettingInput(els.setTargetPerMile, 'targetPerMile');
+    bindSettingInput(els.setMpg, 'mpg');
+    bindSettingInput(els.setGasPrice, 'gasPrice');
+    bindSettingInput(els.setWearPerMile, 'wearPerMile');
+    bindSettingInput(els.setWaitBuffer, 'waitBuffer');
+    bindSettingInput(els.setReturnPct, 'returnPct');
+    bindSettingInput(els.setLongPickupMin, 'longPickupMin');
+
+    els.btnResetSettings.addEventListener('click', () => {
+      openConfirmModal('Reset Settings?', 'Restore default 2015 Honda Accord costs and $20/hr, $1.50/mi targets?', () => {
+        settings = { ...DEFAULT_SETTINGS };
+        saveSettings();
+        populateSettingsInputs();
+        evaluateOffer();
+        showToast('Settings Reset');
+      });
+    });
+
+    // =========================================================================
+    // Tab Navigation
+    // =========================================================================
+    const navButtons = document.querySelectorAll('.nav-btn');
+    const sections = {
+      check: document.getElementById('tab-check'),
+      log: document.getElementById('tab-log'),
+      settings: document.getElementById('tab-settings')
+    };
+
+    navButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        Object.keys(sections).forEach(key => {
+          sections[key].classList.toggle('hidden', key !== target);
+        });
+        navButtons.forEach(b => {
+          const active = b.getAttribute('data-tab') === target;
+          b.classList.toggle('text-emerald-400', active);
+          b.classList.toggle('text-zinc-500', !active);
+        });
+        if (target === 'log') renderLogs();
+      });
+    });
+
+    // =========================================================================
+    // Init
+    // =========================================================================
+    populateSettingsInputs();
+    updateToggleUI();
+    evaluateOffer();
+    renderLogs();
+  </script>
+</body>
+</html>
